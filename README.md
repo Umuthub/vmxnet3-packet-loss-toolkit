@@ -4,29 +4,31 @@ Read-only scripts to find where packets are dropped for VMware VMs that use VMXN
 
 Written while investigating packet loss ("Packets Received Discarded") on Exchange servers. The cause turned out to be VMXNET3 Rx ring and buffer values left at their defaults inside Windows, not the network. All scripts only read; none of them change any setting.
 
-## Scripts
+## Scripts, in the order to run them
 
-| Script | Runs on | What it shows |
-| --- | --- | --- |
-| `Collect-ExchNetVMware.ps1` | PowerCLI, against vCenter | vNIC type, Tools version, per-vNIC droppedRx/droppedTx (last hour, 20 s samples), switch MTU, port group teaming |
-| `Exc-Uplink.ps1` | PowerCLI, against vCenter | Physical uplink (vmnic) drop and error counters, measured twice; the difference shows drops during the interval |
-| `vmxnet3-ring-check.sh` | ESXi shell (SSH) | VMXNET3 Rx ring size, "ring is full" and "running out of buffers" counters per VM port |
+| Step | Script | Runs on | What to look at |
+| --- | --- | --- | --- |
+| 1. vCenter | `Collect-ExchNetVMware.ps1` | PowerCLI, against vCenter | `02_vnic_dropped_summary.csv`: Total and MaxPer20s per vNIC |
+| 2. Physical uplink | `Exc-Uplink.ps1` | PowerCLI, against vCenter | The result message on screen and `uplink_delta.csv` |
+| 3. VMXNET3 ring | `vmxnet3-ring-check.sh` | ESXi shell (SSH) | `1st ring size`, `ring is full`, `running out of buffers` |
+
+Step 1 shows whether and when vNICs drop packets. Step 2 rules the physical uplink in or out. Step 3 shows whether the drops happen in the VM's own receive ring.
 
 ## Usage
 
 ```powershell
 Connect-VIServer vcenter.domain.local
 
-# vCenter-side data; try a single VM first
+# Step 1: vCenter-side data; try a single VM first
 .\Collect-ExchNetVMware.ps1 -VMName 'EXC01'
 .\Collect-ExchNetVMware.ps1 -VMName 'EXC*' -Cluster 'PROD'
 
-# Uplink counters, two measurements 10 minutes apart
+# Step 2: uplink counters, two measurements 10 minutes apart (-Minutes 2 for a quick test)
 .\Exc-Uplink.ps1 -VMHost 'esxi01','esxi02' -VDSwitch 'DVS-PROD'
 ```
 
 ```sh
-# On each ESXi host, over SSH
+# Step 3: on each ESXi host, over SSH
 sh vmxnet3-ring-check.sh EXC
 ```
 
